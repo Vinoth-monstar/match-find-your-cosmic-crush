@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "match-find-your-cosmic-crush",
+  "compatibility_date": "2025-09-02",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "main": "@tanstack/react-start/server-entry",
+  "observability": {
+    "enabled": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "match-find-your-cosmic-crush-db",
+      "database_id": "cbd52f42-987c-44a9-816e-d0d4c553f62e",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

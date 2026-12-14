@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS campaign_event_counts (id TEXT PRIMARY KEY NOT NULL, day TEXT NOT NULL, campaign_id TEXT NOT NULL, event_name TEXT NOT NULL, referral_source TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL); CREATE INDEX IF NOT EXISTS campaign_event_day ON campaign_event_counts(campaign_id, day);
