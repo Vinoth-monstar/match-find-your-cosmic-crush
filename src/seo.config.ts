@@ -71,6 +71,9 @@ export const seo: SeoConfig = {
       "path": "/llms.txt"
     },
     {
+      "path": "/media/$"
+    },
+    {
       "path": "/robots.txt"
     },
     {
@@ -82,6 +85,7 @@ export const seo: SeoConfig = {
     "/c/$creatorId",
     "/campaign-preview.png",
     "/llms.txt",
+    "/media/$",
     "/robots.txt",
     "/sitemap.xml"
   ]
