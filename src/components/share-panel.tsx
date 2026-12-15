@@ -3,6 +3,7 @@ import { ArrowRight, Camera, Check, Copy, Download, LoaderCircle, Share2, Sparkl
 import type { Zodiac } from '@/data/zodiac'
 import type { CampaignConfig } from '@/data/campaigns'
 import { instagramUrl } from '@/data/campaigns'
+import type { Cast } from '@/data/cinema'
 import type { GameSearch } from '@/lib/game-state'
 import { makeStoryCard, resultLink, downloadCard } from '@/lib/story-card'
 import { useAction } from '@/lib/actions'
@@ -10,7 +11,7 @@ import { copyText } from '@/lib/monstarx/clipboard'
 import { trackEvent } from '@/lib/analytics'
 import { CosmicOrbit } from './cosmic-art'
 
-export function SharePanel({a,b,campaign,search,replay}:{a:Zodiac;b?:Zodiac;campaign:CampaignConfig;search:GameSearch;replay:()=>void}) {
+export function SharePanel({a,b,campaign,search,replay,cast}:{a:Zodiac;b?:Zodiac;campaign:CampaignConfig;search:GameSearch;replay:()=>void;cast?:Cast}) {
   const [link,setLink]=useState('')
   const [blob,setBlob]=useState<Blob|null>(null)
   const [preview,setPreview]=useState('')
@@ -19,12 +20,13 @@ export function SharePanel({a,b,campaign,search,replay}:{a:Zodiac;b?:Zodiac;camp
   const blobUrl=useRef('')
   const generate=useAction(async()=>{
     if(!link)throw new Error('Your link is still getting ready. Please try again in a moment.')
-    return makeStoryCard(a,b,campaign,link)
+    return makeStoryCard(a,b,campaign,link,cast)
   },{refresh:false,timeoutMs:20000,onSuccess:result=>{
     if(blobUrl.current)URL.revokeObjectURL(blobUrl.current)
     blobUrl.current=URL.createObjectURL(result);setBlob(result);setPreview(blobUrl.current)
   }})
-  useEffect(()=>{setLink(resultLink(a,b,campaign,search));return()=>{if(blobUrl.current)URL.revokeObjectURL(blobUrl.current)}},[a,b,campaign,search])
+  useEffect(()=>setLink(resultLink(a,b,campaign,search)),[a,b,campaign,search])
+  useEffect(()=>()=>{if(blobUrl.current)URL.revokeObjectURL(blobUrl.current)},[])
   useEffect(()=>{if(generate.ready&&link&&!begun.current){begun.current=true;generate.run()}},[generate.ready,link,generate])
   const share=useAction(async()=>{
     if(!blob)throw new Error('Make your card first, or use Copy Link below.')
@@ -46,6 +48,18 @@ export function SharePanel({a,b,campaign,search,replay}:{a:Zodiac;b?:Zodiac;camp
   const creator=instagramUrl(campaign.creatorInstagramUrl)
   const monstarx=instagramUrl(campaign.monstarxInstagramUrl)
   const busy=generate.pending||share.pending
+  if (cast) return <section className="poster-tools" aria-label="Personalized movie poster">
+    <div className="poster-actions">
+      <button type="button" className="primary" disabled={!blob||busy} onClick={()=>{if(blob){downloadCard(blob);trackEvent(campaign,'card_download',search.utm_source);setNotice('Your poster download has started.')}}}><Download size={17}/> {generate.pending?'Printing poster…':'Save movie poster'}</button>
+      <button type="button" className="secondary" disabled={!blob||busy||share.uncertain} onClick={()=>share.run()}><Share2 size={16}/> Share poster</button>
+      <button type="button" className="secondary" disabled={!link||copy.pending} onClick={()=>copy.run()}><Copy size={15}/> Copy rasi link</button>
+    </div>
+    <p className="poster-info">1080 × 1920 PNG · The poster includes your cast. The link shares the two rasis.</p>
+    {generate.error&&<p role="alert">{generate.error} <button type="button" onClick={()=>generate.run()}>Retry poster</button></p>}
+    {(share.error||copy.error)&&<p role="alert">{share.error||copy.error}</p>}
+    {notice&&<p role="status">{notice}</p>}
+    {preview&&<details><summary>Preview movie poster</summary><img className="share-preview" src={preview} width={1080} height={1920} alt={'Movie poster starring '+cast.name+' and '+cast.partnerName}/></details>}
+  </section>
   return <section className="text-center">
     <p className="eyebrow">MADE FOR YOUR STORY</p>
     <h1 className="mt-3 text-[29px] font-medium tracking-tight">Too cute to keep to yourself.</h1>

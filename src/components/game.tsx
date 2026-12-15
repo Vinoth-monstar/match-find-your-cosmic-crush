@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, Camera, Heart, HelpCircle, LockKeyhole, Pause, Play, RotateCcw, Sparkles, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Camera, Heart, LockKeyhole, Pause, Play, RotateCcw, X } from 'lucide-react'
 import { getZodiac } from '@/data/zodiac'
 import { approvedHttpsUrl, instagramUrl, mainCampaign } from '@/data/campaigns'
 import type { CampaignConfig } from '@/data/campaigns'
@@ -8,37 +8,106 @@ import { currentView, searchDefaults, validateGameSearch } from '@/lib/game-stat
 import type { GameSearch, GameView } from '@/lib/game-state'
 import { trackEvent } from '@/lib/analytics'
 import type { CampaignEvent } from '@/lib/analytics'
-import { Entry } from './entry'
-import { SignPicker } from './sign-picker'
-import { LoveVibe, MatchDeck, PairReveal, ScreenHeading } from './game-cards'
+import { RooftopScene, type Camera as CameraShot } from './rooftop-scene'
+import { Soundtrack } from './soundtrack'
+import { MovieStudio } from './movie-studio'
+import { castReady, emptyCast, readCast } from '@/data/cinema'
+import type { Cast, FilmId } from '@/data/cinema'
+import { useTapSounds } from '@/lib/tap-sounds'
+import { ForegroundAudio } from '@/lib/foreground-audio'
+import type { PlaybackKind } from '@/lib/foreground-audio'
+import { LoveVibe, MatchDeck } from './game-cards'
 import { SharePanel } from './share-panel'
 
 export function Game({search,onChange,campaign=mainCampaign}:{search:GameSearch;onChange:(next:GameSearch,replace?:boolean)=>void;campaign?:CampaignConfig}) {
-  const view=currentView(search)
+  const requestedView=currentView(search)
   const a=getZodiac(search.a)
   const b=getZodiac(search.b)
+  const [soundEnabled, setSoundEnabled] = useState(false)
+  const [playingMedia, setPlayingMedia] = useState(() => new Map<HTMLMediaElement, PlaybackKind>())
+  const reportPlayback = useCallback((element: HTMLMediaElement, kind: PlaybackKind, audible: boolean) => {
+    setPlayingMedia(current => {
+      if (audible ? current.get(element) === kind : !current.has(element)) return current
+      const next = new Map(current)
+      if (audible) next.set(element, kind)
+      else next.delete(element)
+      return next
+    })
+  }, [])
+  const previewPlaying = [...playingMedia.values()].includes('preview')
+  const [camera, setCamera] = useState<CameraShot>('duo')
   const [ready,setReady]=useState(false)
   const [paused,setPaused]=useState(false)
-  const [still,setStill]=useState(false)
+  const [prefersStill, setPrefersStill] = useState(true)
+  const [motionOverride, setMotionOverride] = useState<boolean | null>(null)
+  const still = motionOverride ?? prefersStill
+  const toggleMotion = () => setMotionOverride(!still)
+  useEffect(() => {
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const sync = () => setPrefersStill(preference.matches)
+    sync()
+    preference.addEventListener('change', sync)
+    return () => preference.removeEventListener('change', sync)
+  }, [])
   const [modal,setModal]=useState<'rasi'|'privacy'|null>(null)
   const [saved,setSaved]=useState<GameSearch|null>(null)
   const [consent,setConsent]=useState('')
   const [consentError,setConsentError]=useState('')
-  const [animatePair,setAnimatePair]=useState(false)
+  const playTap = useTapSounds()
+  const castKey = search.take ? `rasi:cast:${campaign.id}:${search.take}` : ''
+  const [draft, setDraft] = useState({key:'', value:{...emptyCast}})
+  const cast = castKey && draft.key === castKey ? draft.value : emptyCast
+  const hasCast = Boolean(castKey && castReady(cast))
+  const needsCasting = requestedView === 'pick' && !search.take && !a
+  const incomplete = ready && castKey && draft.key === castKey && !hasCast &&
+    !['intro','casting','credits'].includes(requestedView)
+  const view:GameView = needsCasting ? 'casting' : incomplete ? 'credits' : requestedView
+
+  useEffect(() => {
+    if (castKey) setDraft(previous => previous.key === castKey ? previous : {key:castKey, value:readCast(castKey)})
+  }, [castKey])
+
+  function saveCast(key: string, value: Cast) {
+    setDraft({key,value})
+    try {sessionStorage.setItem(key,JSON.stringify(value))} catch { /* In-memory casting still works. */ }
+  }
+  function newTake() {
+    return globalThis.crypto?.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2,'0')).join('')
+  }
+  function startCasting(keepSigns=false) {
+    const take = keepSigns && search.take ? search.take : newTake()
+    const key = `rasi:cast:${campaign.id}:${take}`
+    saveCast(key,keepSigns && search.take ? {...cast} : {...emptyCast})
+    onChange({...search,view:'casting',take,a:keepSigns?search.a:'',b:keepSigns?search.b:'',deck:0})
+  }
+  function updateCast(patch:Partial<Cast>) {
+    const take = search.take || newTake()
+    saveCast(`rasi:cast:${campaign.id}:${take}`, {...cast,...patch})
+    if (!search.take) onChange({...search,take,view:view==='intro'?'casting':view},true)
+  }
+  function castingNext() {
+    const take = search.take || newTake()
+    if (!search.take) saveCast(`rasi:cast:${campaign.id}:${take}`, {...cast})
+    if(view==='intro'||view==='casting') track('game_start')
+    onChange({...search,take,view:view==='casting'||view==='intro'?'credits':a?(b?'result':'crush'):'pick'})
+  }
+  function chooseFilm(film: FilmId) {
+    updateCast({film})
+    if (hasCast && a && b) go('result')
+  }
   const mainRef=useRef<HTMLElement>(null)
   const previousView=useRef(view)
   const storageKey=`rasi:progress:${campaign.id}`
   const track=(name:CampaignEvent,key?:string)=>trackEvent(campaign,name,search.utm_source,key)
-  function go(next:GameView,patch:Partial<GameSearch>={},animate=false) {
-    setAnimatePair(animate)
+  function go(next:GameView,patch:Partial<GameSearch>={}) {
     onChange({...search,view:next,...patch})
   }
   function replay(start=true) {
     track('replay')
     try {sessionStorage.removeItem(storageKey)} catch { /* Optional progress only. */ }
     setSaved(null)
-    setAnimatePair(false)
-    onChange({...searchDefaults,view:start?'pick':'',utm_source:search.utm_source,utm_medium:search.utm_medium,utm_campaign:search.utm_campaign})
+    if(start){startCasting();return}
+    onChange({...searchDefaults,view:'',utm_source:search.utm_source,utm_medium:search.utm_medium,utm_campaign:search.utm_campaign})
   }
   useEffect(()=>{
     setReady(true)
@@ -57,6 +126,7 @@ export function Game({search,onChange,campaign=mainCampaign}:{search:GameSearch;
   },[ready,view,search,storageKey])
   useEffect(()=>{
     if(!ready)return
+    if(previousView.current==='meeting' && view==='result')previousView.current=view
     if(previousView.current!==view){window.scrollTo({top:0,behavior:'auto'});const heading=mainRef.current?.querySelector('h1');heading?.setAttribute('tabindex','-1');heading?.focus({preventScroll:true});previousView.current=view}
     if(!('IntersectionObserver' in window))return
     const observer=new IntersectionObserver(entries=>{entries.forEach(entry=>{(entry.target as HTMLElement).dataset.offscreen=entry.isIntersecting?'false':'true'})})
@@ -74,42 +144,75 @@ export function Game({search,onChange,campaign=mainCampaign}:{search:GameSearch;
     try{sessionStorage.setItem(`rasi:consent:${campaign.id}`,value);setConsent(value);setConsentError('')}catch{setConsentError('Your browser could not save this preference. Analytics stays off.')}
   }
   const back=()=>{
-    if(view==='pick')go('intro',{a:'',b:''})
+    if(view==='casting')go(a&&b?'result':'intro',a&&b?{}:{a:'',b:'',take:''})
+    if(view==='credits')go('casting')
+    if(view==='pick')go('credits',{a:'',b:''})
+    if(view==='arrival')go('pick',{a:'',b:''})
+    if(view==='meeting')go('crush',{b:''})
     if(view==='vibe')go('pick',{b:''})
     if(view==='deck')go('vibe',{b:''})
-    if(view==='crush')go('deck',{b:''})
-    if(view==='result')go('crush')
+    if(view==='crush')go('pick',{b:''})
+    if(view==='result')go('crush',{b:''})
     if(view==='share')go(b?'result':'deck')
   }
-  const step=view==='pick'||view==='vibe'?0:view==='deck'?1:2
+  const studio = !['vibe','deck'].includes(view) && !(view==='share' && !b)
   const creatorProfile=instagramUrl(campaign.creatorInstagramUrl)
   const monstarxProfile=instagramUrl(campaign.monstarxInstagramUrl)
   const creatorLogo=campaign.creatorName?approvedHttpsUrl(campaign.creatorLogoUrl):undefined
-  return <div className="cosmos flex flex-col" data-paused={paused} data-still={still}>
+  return <ForegroundAudio.Provider value={reportPlayback}><div className="cosmos flex flex-col" onClickCapture={event=>{
+    if (!(event.target instanceof Element)) return
+    const target=event.target.closest<HTMLElement>('button,a,summary')
+    if(!target || target.matches(':disabled') || target.dataset.sound === 'off') return
+    if(soundEnabled || target.dataset.sound === 'on') playTap(target.matches('.primary,.studio-primary,.cover-cta,[type="submit"]')?'confirm':'tap')
+  }} onChangeCapture={event=>{if(soundEnabled && (event.target instanceof HTMLSelectElement || (event.target instanceof HTMLInputElement && event.target.type==='date'))) playTap('tap')}}
+    onFocusCapture={event=>{if(soundEnabled && event.target instanceof HTMLInputElement && event.target.type==='text' && !event.target.readOnly)playTap('tap')}}
+    data-paused={paused} data-still={still} data-studio={studio}>
     <a href="#game-content" className="sr-only fixed left-4 top-4 z-50 rounded-xl bg-gold p-3 text-midnight focus:not-sr-only">Skip to game</a>
     <fieldset disabled={!ready} className="contents">
-      <header className="relative z-10 mx-auto flex w-full max-w-[1320px] items-center justify-between gap-3 px-5 py-5 sm:px-10 sm:py-7">
-        <button type="button" className="flex min-h-11 items-center gap-2.5 text-ink" onClick={()=>replay(false)} aria-label="ராசி Match home"><span className="flex size-8 items-center justify-center rounded-full border border-gold/30 bg-gold/4 text-gold"><Sparkles size={16} strokeWidth={1.3}/></span><span className="text-[16px] font-medium tracking-[-.04em]"><span lang="ta" className="font-tamil text-[15px]">ராசி</span> Match<span className="ml-0.5 text-gold">.</span></span></button>
-        <div className="flex items-center gap-4"><span className="hidden text-[9px] tracking-[.22em] text-muted/65 sm:block">A COSMIC LITTLE EXPERIMENT</span><button type="button" onClick={()=>setStill(value=>!value)} className="flex min-h-11 min-w-11 items-center justify-center text-muted/80" aria-label={still?'Resume animations':'Pause animations'} aria-pressed={still}>{still?<Play size={14}/>:<Pause size={14}/>}</button><span className="rounded-full border border-gold/15 bg-gold/3 px-3 py-1.5 text-[9px] tracking-[.08em] text-gold">JUST FOR FUN <span className="mx-1 text-gold/40">·</span> 18+</span></div>
+      <header className="masthead">
+        <div className="mast-inner">
+          <button type="button" className="wordmark" onClick={()=>replay(false)} aria-label="ராசி Match home">
+            <span className="brand-symbol" aria-hidden="true"><Heart fill="currentColor" size={24}/><i>✦</i></span>
+            Rasi <em>Match</em>
+          </button>
+          <div className="mast-controls">
+            <Soundtrack paused={paused || playingMedia.size > 0} enabled={soundEnabled} onEnabledChange={setSoundEnabled}/>
+            <button type="button" className="motion-control" onClick={toggleMotion}
+              aria-label={still?'Resume animations':'Pause animations'} aria-pressed={still}
+              title={still?'Resume animations':'Pause animations'}>
+              {still?<Play size={15}/>:<Pause size={15}/>}
+            </button>
+          </div>
+        </div>
       </header>
       <main ref={mainRef} id="game-content" className="relative flex-1">
-        {view==='intro'?<Entry start={()=>{track('game_start');go('pick',{a:'',b:'',deck:0})}} resume={saved?()=>onChange({...saved,utm_source:search.utm_source||saved.utm_source,utm_medium:search.utm_medium||saved.utm_medium,utm_campaign:search.utm_campaign||saved.utm_campaign}):undefined} still={still} skip={()=>setStill(true)} creatorName={campaign.creatorName||undefined}/>:<div className="mx-auto w-full max-w-[480px] px-5 pb-10 sm:px-6">
-          <div className="mb-6 mt-2 flex items-center justify-between gap-3"><button type="button" onClick={back} className="flex min-h-11 items-center gap-2 text-[11px] text-muted"><ArrowLeft size={15}/>Back</button><div className="flex gap-1.5" aria-label={`Game chapter ${step+1} of 3`}>{[0,1,2].map(i=><span key={i} className={`h-[3px] w-6 rounded-full ${i<=step?'bg-gold/80':'bg-muted/15'}`}/>)}</div><button type="button" onClick={()=>replay()} className="flex min-h-11 items-center gap-1.5 text-[10px] text-muted"><RotateCcw size={12}/>Restart</button></div>
-          {view==='pick'&&<><ScreenHeading eyebrow="LET'S START WITH YOU" title="Pick your ராசி." subtitle="Twelve signs. Twelve love languages. Which one's yours?"/><SignPicker selected={search.a} onSelect={id=>onChange({...search,a:id,b:''},true)}/><button type="button" onClick={()=>setModal('rasi')} className="tamil mx-auto mb-4 mt-1 flex min-h-11 items-center gap-2 text-[11px] text-muted"><HelpCircle size={14}/>என் ராசி தெரியல</button><button type="button" className="primary" disabled={!a} aria-describedby={!a?'selection-hint':undefined} onClick={()=>{track('rasi_selected');go('vibe')}}>Reveal My Love Vibe <Sparkles size={17}/></button><p id="selection-hint" className="mt-4 text-center text-[10px] text-muted/75">{a?`${a.englishName} selected. Ready for your main-character moment?`:'Pick one sign to reveal your fictional love vibe.'}</p></>}
+        {studio?<MovieStudio view={view} cast={cast} a={a} b={b} named={hasCast} search={search} campaign={campaign}
+          ready={ready} hidden={paused || previewPlaying} still={still} soundEnabled={soundEnabled} update={updateCast} chooseFilm={chooseFilm} next={castingNext} back={back} go={go}
+          selectRasi={(id,partner)=>{if(partner)go('meeting',{b:id});else{track('rasi_selected');go('arrival',{a:id,b:'',deck:0})}}}
+          reveal={()=>{if(soundEnabled)playTap('reveal');onChange({...search,view:'result'},true)}}
+          recast={()=>startCasting(true)} help={()=>setModal('rasi')} resume={saved?()=>onChange({...saved,utm_source:search.utm_source||saved.utm_source}):undefined}/>:
+        <div className="play-spread">
+          <aside className="play-art" aria-label="Opening scene"><RooftopScene camera={camera} onCamera={setCamera} compact still={still} hidden={paused} onToggle={toggleMotion}/></aside>
+          <div className="play-leaf" key={view}>
+            <div className="mb-6 flex justify-between"><button type="button" onClick={back} className="studio-text"><ArrowLeft size={15}/> Back</button>
+              <button type="button" onClick={()=>replay()} className="studio-text"><RotateCcw size={13}/> Restart</button></div>
           {view==='vibe'&&a&&<LoveVibe sign={a} next={()=>go('deck',{b:'',deck:0})}/>}
           {view==='deck'&&a&&<MatchDeck sign={a} index={search.deck} change={index=>onChange({...search,deck:index},true)} next={()=>go('crush',{b:''})} share={()=>go('share',{b:''})}/>}
-          {view==='crush'&&a&&<><ScreenHeading eyebrow="03 / THE CHEMISTRY CHECK" title="Okay… who’s the crush?" subtitle="Just their rasi. No names, birthdays or awkward questions."/><div className="mb-6 flex items-center justify-center gap-3 rounded-2xl border border-gold/15 bg-gold/3 px-4 py-3"><Heart size={15} className="text-rose"/><p className="text-xs text-muted">Your sign <span className="ml-2 text-gold" lang="ta">{a.tamilName}</span><span className="ml-2 text-[10px]">{a.englishName}</span></p></div><SignPicker selected={search.b} onSelect={id=>onChange({...search,b:id},true)} label="Choose your crush's rasi"/><button type="button" className="primary mt-5" disabled={!b} aria-describedby={!b?'crush-hint':undefined} onClick={()=>go('result',{},true)}>Reveal Our Match <Heart size={17}/></button><p id="crush-hint" className="mt-4 text-center text-[10px] leading-5 text-muted/75">{b?'Same-sign or different-sign: every pair has a playful story.':'Pick a second sign to reveal your fictional score.'}<br/>No real-life compatibility is being measured.</p></>}
-          {view==='result'&&a&&b&&<PairReveal key={`${a.id}:${b.id}`} a={a} b={b} animate={animatePair} share={()=>go('share')} another={()=>go('crush',{b:''})} replay={()=>replay()}/>}
           {view==='share'&&a&&<SharePanel a={a} b={b} campaign={campaign} search={search} replay={()=>replay()}/>}
+        </div></div>}
+        {view!=='intro' && <>
           {campaign.creatorName&&<div className="mt-7 flex items-center justify-center gap-2.5 border-t border-gold/10 pt-5">{creatorLogo&&<img src={creatorLogo} alt={`${campaign.creatorName} approved creator logo`} className="size-8 rounded-full object-cover"/>}<p className="text-[10px] text-muted">A fun collab with <span className="text-gold">{campaign.creatorName}</span></p></div>}
           {(creatorProfile||monstarxProfile)&&<div className="mt-4 flex flex-wrap justify-center gap-3">{creatorProfile&&<a href={creatorProfile} target="_blank" rel="noopener noreferrer" className="secondary text-[11px]" onClick={()=>track('creator_profile_click')}><Camera size={14}/>{campaign.creatorName||'Creator profile'}</a>}{monstarxProfile&&<a href={monstarxProfile} target="_blank" rel="noopener noreferrer" className="secondary text-[11px]" onClick={()=>track('monstarx_profile_click')}><Camera size={14}/>MonstarX India</a>}</div>}
-        </div>}
+        </>}
       </main>
-      <footer className="relative mx-auto flex w-full max-w-[1320px] flex-col items-center justify-between gap-1 border-t border-white/5 px-5 pb-5 pt-3 sm:flex-row sm:px-10"><p className="text-[10px] text-muted/65">A little magic. A lot of imagination.</p><div className="flex items-center gap-5"><button type="button" onClick={()=>setModal('privacy')} className="flex min-h-11 items-center gap-1.5 text-[10px] text-muted/75"><LockKeyhole size={11}/>Privacy & the fine print</button><span className="text-[10px] text-muted/70">Built with <span className="font-medium text-ink/90">MonstarX <span className="text-gold">↗</span></span></span></div></footer>
+      <footer className="issue-footer">
+        <span>RASI MATCH <b>/</b> A MONSTARX GAME</span>
+        <button type="button" onClick={()=>setModal('privacy')}><LockKeyhole size={12}/> Privacy &amp; game info</button>
+      </footer>
     </fieldset>
-    {modal&&<Modal close={()=>setModal(null)} title={modal==='rasi'?'என் ராசி தெரியல?':'Your vibe. Your privacy.'}>{modal==='rasi'?<><p lang="ta" className="tamil text-[13px] text-muted">தமிழ் ஜென்ம ராசி என்பது பிறந்த நேரத்தில் சந்திரன் இருந்த ராசியை அடிப்படையாகக் கொண்டது.</p><p className="mt-4 text-sm leading-7 text-muted">Tamil ஜென்ம ராசி traditionally follows the Moon’s position at birth — it is not simply your Western sun sign or a date range.</p><p className="mt-4 text-sm leading-7 text-muted">We won’t guess yours or ask for birth details. Choose any sign just for fun, or come back when you know it.</p><button type="button" className="primary mt-7" onClick={()=>setModal(null)}>I’ll pick one for fun <ArrowRight size={16}/></button></>:<><div className="space-y-4 text-[12px] leading-6 text-muted"><p>This is an entertainment game for adults (18+), not astrology, psychological advice or a real relationship assessment. All archetypes, stats, matches and scores are invented.</p><p>No accounts, names, birth dates, photos, contact details or personal dating information. Your chosen signs are visible in your game link. Progress and optional preferences stay in this browser tab’s session storage, so you can continue after a refresh; your browser may restore a tab session.</p><p>Story cards are drawn on your device. Downloading or sharing is always your choice. Social-profile visits are optional; we never verify follows or post to Instagram for you.</p><p>{campaign.analyticsEnabled?'Optional first-party analytics is available, but stays off until you agree below. It counts actions by day, campaign and broad referral source. It does not send your signs, full URL, name, IP address, fingerprints or a visitor identifier in event payloads. Counts are actions, not unique people or actual social posts/follows.':'Campaign analytics is off. No campaign events are sent. If analytics is enabled for a future campaign, you will be asked before optional tracking begins.'}</p><p>Our hosting and font providers may process ordinary connection information to deliver this page. This app does not copy IP addresses into its custom analytics. Closing the browser tab ends its stored session in most browsers.</p></div>{campaign.analyticsEnabled&&<div className="mt-5 rounded-2xl border border-gold/15 p-4"><p className="text-xs text-gold">Anonymous campaign counts: {consent==='yes'?'allowed':consent==='no'?'declined':'not chosen (off)'}</p><div className="mt-3 flex flex-wrap gap-2"><button type="button" className="secondary" onClick={()=>chooseConsent('no')}>No thanks / Withdraw</button><button type="button" className="secondary !border-gold/40 !text-gold" onClick={()=>chooseConsent('yes')}>Allow counts</button></div>{consentError&&<p role="alert" className="mt-3 text-xs text-rose">{consentError}</p>}</div>}<button type="button" className="primary mt-6" onClick={()=>setModal(null)}>Back to the vibes</button></>}</Modal>}
+    {modal&&<Modal close={()=>setModal(null)} title={modal==='rasi'?'என் ராசி தெரியல?':'Your vibe. Your privacy.'}>{modal==='rasi'?<><p lang="ta" className="tamil text-[13px] text-muted">தமிழ் ஜென்ம ராசி என்பது பிறந்த நேரத்தில் சந்திரன் இருந்த ராசியை அடிப்படையாகக் கொண்டது.</p><p className="mt-4 text-sm leading-7 text-muted">Tamil ஜென்ம ராசி traditionally follows the Moon’s position at birth — it is not simply your Western sun sign or a date range.</p><p className="mt-4 text-sm leading-7 text-muted">Choose the rasi you know, or pick one for fun. The optional birthday is for your movie poster.</p><button type="button" className="primary mt-7" onClick={()=>setModal(null)}>I’ll pick one for fun <ArrowRight size={16}/></button></>:<><div className="space-y-4 text-[12px] leading-6 text-muted"><p>This is an entertainment game for adults (18+), not astrology, psychological advice or a real relationship assessment. All archetypes, stats, matches and scores are invented.</p><p>Your cast names, genders and optional birthdays stay in this tab’s session storage. The poster includes names, roles and any birthday day and month you entered. A shared rasi link includes only the signs and campaign attribution. A browser may restore its tab session after closing.</p><p>Story posters and videos are made on your device. Videos include original instrumental music. You can also save a silent version and add the suggested film song in Instagram. Downloading or sharing is always your choice. Social-profile visits are optional; we never verify follows or post to Instagram for you.</p><p>{campaign.analyticsEnabled?'Optional first-party analytics is available, but stays off until you agree below. It counts actions by day, campaign and broad referral source. It does not send your signs, full URL, name, IP address, fingerprints or a visitor identifier in event payloads. Counts are actions, not unique people or actual social posts/follows.':'Campaign analytics is off. No campaign events are sent. If analytics is enabled for a future campaign, you will be asked before optional tracking begins.'}</p><p>Our hosting and font providers may process ordinary connection information to deliver this page. This app does not copy IP addresses into its custom analytics. Closing the browser tab ends its stored session in most browsers.</p></div>{campaign.analyticsEnabled&&<div className="mt-5 rounded-2xl border border-gold/15 p-4"><p className="text-xs text-gold">Anonymous campaign counts: {consent==='yes'?'allowed':consent==='no'?'declined':'not chosen (off)'}</p><div className="mt-3 flex flex-wrap gap-2"><button type="button" className="secondary" onClick={()=>chooseConsent('no')}>No thanks / Withdraw</button><button type="button" className="secondary !border-gold/40 !text-gold" onClick={()=>chooseConsent('yes')}>Allow counts</button></div>{consentError&&<p role="alert" className="mt-3 text-xs text-rose">{consentError}</p>}</div>}<button type="button" className="primary mt-6" onClick={()=>setModal(null)}>Back to the vibes</button></>}</Modal>}
     {campaign.analyticsEnabled&&!consent&&ready&&<aside aria-label="Optional analytics choice" className="fixed inset-x-3 bottom-3 z-40 mx-auto max-w-[470px] rounded-2xl border border-gold/25 bg-surface p-5 shadow-2xl"><p className="text-sm text-ink">Help us make the game more fun?</p><p className="mt-2 text-[11px] leading-5 text-muted">Optional anonymous action counts. No signs, names or visitor IDs. Play either way.</p><div className="mt-3 flex flex-wrap gap-2"><button type="button" className="secondary" onClick={()=>chooseConsent('no')}>No thanks</button><button type="button" className="secondary !text-gold" onClick={()=>chooseConsent('yes')}>Allow counts</button><button type="button" className="min-h-11 px-2 text-[11px] text-muted" onClick={()=>setModal('privacy')}>Read privacy</button></div>{consentError&&<p role="alert" className="mt-2 text-xs text-rose">{consentError}</p>}</aside>}
-  </div>
+  </div></ForegroundAudio.Provider>
 }
 
 function Modal({close,title,children}:{close:()=>void;title:string;children:ReactNode}) {

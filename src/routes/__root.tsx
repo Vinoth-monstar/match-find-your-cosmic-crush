@@ -22,7 +22,7 @@ function RootDocument({ children }: { children: ReactNode }) {
       <head>
         <HeadContent />
       </head>
-      <body className="min-h-screen bg-[#0B0818] text-[#F8F5FF] antialiased">
+      <body className="min-h-screen bg-midnight text-ink antialiased">
         {children}
         <Scripts />
       </body>
