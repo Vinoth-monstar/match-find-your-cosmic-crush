@@ -15,7 +15,6 @@ import { Route as LlmsDottxtRouteImport } from './routes/llms[.]txt'
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as ApiCampaignEventsRouteImport } from './routes/api/campaign-events'
-import { Route as ApiSoundtrackImportRouteImport } from './routes/api/soundtrack-import'
 import { Route as CCreatorIdRouteImport } from './routes/c.$creatorId'
 import { Route as MediaSplatRouteImport } from './routes/media.$'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth.$'
@@ -51,11 +50,6 @@ const ApiCampaignEventsRoute = ApiCampaignEventsRouteImport.update({
   path: '/api/campaign-events',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiSoundtrackImportRoute = ApiSoundtrackImportRouteImport.update({
-  id: '/api/soundtrack-import',
-  path: '/api/soundtrack-import',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const CCreatorIdRoute = CCreatorIdRouteImport.update({
   id: '/c/$creatorId',
   path: '/c/$creatorId',
@@ -84,7 +78,6 @@ export interface FileRoutesByFullPath {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/api/campaign-events': typeof ApiCampaignEventsRoute
-  '/api/soundtrack-import': typeof ApiSoundtrackImportRoute
   '/c/$creatorId': typeof CCreatorIdRoute
   '/media/$': typeof MediaSplatRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -97,7 +90,6 @@ export interface FileRoutesByTo {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/api/campaign-events': typeof ApiCampaignEventsRoute
-  '/api/soundtrack-import': typeof ApiSoundtrackImportRoute
   '/c/$creatorId': typeof CCreatorIdRoute
   '/media/$': typeof MediaSplatRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -111,7 +103,6 @@ export interface FileRoutesById {
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/api/campaign-events': typeof ApiCampaignEventsRoute
-  '/api/soundtrack-import': typeof ApiSoundtrackImportRoute
   '/c/$creatorId': typeof CCreatorIdRoute
   '/media/$': typeof MediaSplatRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -126,7 +117,6 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sitemap.xml'
     | '/api/campaign-events'
-    | '/api/soundtrack-import'
     | '/c/$creatorId'
     | '/media/$'
     | '/api/auth/$'
@@ -139,7 +129,6 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sitemap.xml'
     | '/api/campaign-events'
-    | '/api/soundtrack-import'
     | '/c/$creatorId'
     | '/media/$'
     | '/api/auth/$'
@@ -152,7 +141,6 @@ export interface FileRouteTypes {
     | '/robots.txt'
     | '/sitemap.xml'
     | '/api/campaign-events'
-    | '/api/soundtrack-import'
     | '/c/$creatorId'
     | '/media/$'
     | '/api/auth/$'
@@ -166,7 +154,6 @@ export interface RootRouteChildren {
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   ApiCampaignEventsRoute: typeof ApiCampaignEventsRoute
-  ApiSoundtrackImportRoute: typeof ApiSoundtrackImportRoute
   CCreatorIdRoute: typeof CCreatorIdRoute
   MediaSplatRoute: typeof MediaSplatRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -217,13 +204,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCampaignEventsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/soundtrack-import': {
-      id: '/api/soundtrack-import'
-      path: '/api/soundtrack-import'
-      fullPath: '/api/soundtrack-import'
-      preLoaderRoute: typeof ApiSoundtrackImportRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/c/$creatorId': {
       id: '/c/$creatorId'
       path: '/c/$creatorId'
@@ -262,7 +242,6 @@ const rootRouteChildren: RootRouteChildren = {
   RobotsDottxtRoute: RobotsDottxtRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   ApiCampaignEventsRoute: ApiCampaignEventsRoute,
-  ApiSoundtrackImportRoute: ApiSoundtrackImportRoute,
   CCreatorIdRoute: CCreatorIdRoute,
   MediaSplatRoute: MediaSplatRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
