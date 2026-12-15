@@ -354,7 +354,7 @@ button:disabled { cursor: not-allowed; }
  .poster-actions{gap:6px}.poster-actions .primary{width:100%}.poster-actions .secondary{flex:1;padding:8px}.poster-release{margin-top:12px}
 }
 
-/* The studio keeps the artwork and next action in view while the catalogue scrolls. */
+/* The cast and Story steps fit the viewport. The movie catalogue uses the page scroll. */
 .cosmos[data-studio=true] {
   --studio-ink: #fff6ef;
   --studio-muted: #c5b6cb;
@@ -724,4 +724,66 @@ button:disabled { cursor: not-allowed; }
   .movie-studio .guardian-tile { min-height: 54px; }
   .movie-studio .guardian-tile img { height: 30px; }
   .studio-heading h1 { font-size: 26px; }
+}
+
+html:has(.movie-studio[data-chapter="0"]) { scroll-padding-bottom: 108px; }
+.cosmos[data-studio=true]:has(.movie-studio[data-chapter="0"]) {
+  height: auto;
+  min-height: 100dvh;
+  overflow: visible;
+}
+.movie-studio[data-chapter="0"] {
+  --catalogue-gutter: clamp(16px, 2.5vw, 34px);
+  max-height: none;
+  padding: var(--catalogue-gutter) var(--catalogue-gutter) 0;
+  overflow: visible;
+  grid-template-rows: repeat(5, auto);
+  grid-template-areas:
+    "poster chapters"
+    "poster heading"
+    "poster search"
+    "movies movies"
+    "actions actions";
+  gap: 13px clamp(18px, 4vw, 54px);
+}
+.movie-studio[data-chapter="0"] .studio-desk { display: contents; }
+.movie-studio[data-chapter="0"] .studio-art {
+  grid-area: poster;
+  min-height: clamp(215px, 34vh, 325px);
+  overflow: hidden;
+  border-radius: 16px;
+}
+.movie-studio[data-chapter="0"] .studio-chapters { grid-area: chapters; align-self: end; }
+.movie-studio[data-chapter="0"] .studio-heading { grid-area: heading; align-self: center; }
+.movie-studio[data-chapter="0"] .catalogue-search { grid-area: search; align-self: start; }
+.movie-studio[data-chapter="0"] .studio-scroll { grid-area: movies; overflow: visible; }
+.movie-studio[data-chapter="0"] .movie-choices { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.movie-studio[data-chapter="0"] .studio-actions {
+  grid-area: actions;
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  justify-items: center;
+  margin-inline: calc(-1 * var(--catalogue-gutter));
+  padding: 9px var(--catalogue-gutter) max(9px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--studio-line);
+  border-radius: 0 0 23px 23px;
+  background: var(--studio-panel);
+}
+.movie-studio[data-chapter="0"] .studio-actions .studio-primary { max-width: 540px; }
+
+@media (max-width: 760px) {
+  .movie-studio[data-chapter="0"] {
+    --catalogue-gutter: 10px;
+    grid-template-rows: repeat(6, auto);
+    grid-template-areas: "poster" "chapters" "heading" "search" "movies" "actions";
+    gap: 8px;
+  }
+  .movie-studio[data-chapter="0"] .studio-art {
+    height: var(--stage-height);
+    min-height: 0;
+    border-radius: 12px;
+  }
+  .movie-studio[data-chapter="0"] .movie-choices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .movie-studio[data-chapter="0"] .studio-actions { border-radius: 0 0 16px 16px; }
 }

@@ -132,10 +132,8 @@ export function MovieStudio(props: Props) {
       </header>
       {pickingFilm && <div className="catalogue-search">
         <label className="movie-search"><Search size={18}/><input type="search" aria-label="Search movies"
-          placeholder="Search films or songs" value={query} onChange={event => {
-            setQuery(event.target.value)
-            if (panel.current) panel.current.scrollTop = 0
-          }}/>{query && <button type="button" aria-label="Clear search" onClick={() => setQuery('')}><X size={15}/></button>}</label>
+          placeholder="Search films or songs" value={query} onChange={event => setQuery(event.target.value)}/>
+          {query && <button type="button" aria-label="Clear search" onClick={() => setQuery('')}><X size={15}/></button>}</label>
         <span role="status">{movieIds.length} {movieIds.length === 1 ? 'film' : 'films'}</span>
       </div>}
       <div className="studio-scroll" ref={panel}>
