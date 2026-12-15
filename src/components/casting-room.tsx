@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowRight, ChevronDown, SlidersHorizontal, UserRound } from 'lucide-react'
 import { castPortrait, films, suggestedGender } from '@/data/cinema'
@@ -7,6 +7,7 @@ import type { Cast, Gender } from '@/data/cinema'
 export function CastInputs({cast,update,next}:{cast:Cast;update:(patch:Partial<Cast>)=>void;next:()=>void}) {
   const film=films[cast.film]
   const [extras,setExtras]=useState(false)
+  const partnerInput=useRef<HTMLInputElement>(null)
   const today=new Date()
   const maxDate=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-')
   function submit(event:FormEvent<HTMLFormElement>) {
@@ -25,7 +26,14 @@ export function CastInputs({cast,update,next}:{cast:Cast;update:(patch:Partial<C
         <span className="cast-role"><span className="cast-avatar">{portrait ? <img src={portrait} alt=""/> : <UserRound size={18}/>}</span>
           <span>{film.roles[i ? 1 - cast.role : cast.role]}</span></span>
         <label>{i?'Co-star’s name':'Your name'}
-          <input required autoComplete="off" maxLength={30} placeholder={i?'Their nickname':'Your nickname'} value={cast[key]} onChange={e=>{e.currentTarget.setCustomValidity('');update({[key]:e.currentTarget.value})}}/>
+          <input ref={i ? partnerInput : undefined} required autoComplete="off" autoCapitalize="words" autoCorrect="off" spellCheck={false}
+            enterKeyHint={i ? 'done' : 'next'} maxLength={30} placeholder={i?'Their nickname':'Your nickname'} value={cast[key]}
+            onKeyDown={i ? undefined : event => {
+              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+              event.preventDefault()
+              partnerInput.current?.focus()
+            }}
+            onChange={e=>{e.currentTarget.setCustomValidity('');update({[key]:e.currentTarget.value})}}/>
         </label>
       </div>
     })}</div>

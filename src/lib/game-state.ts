@@ -1,7 +1,7 @@
 import { isZodiacId } from '@/data/zodiac'
 import type { ZodiacId } from '@/data/zodiac'
 
-export const views = ['intro','casting','credits','pick','arrival','meeting','vibe','deck','crush','result','share'] as const
+export const views = ['intro','casting','credits','pick','arrival','meeting','vibe','deck','crush','result','premiere','share'] as const
 export type GameView = typeof views[number]
 export type GameSearch = { view: GameView | ''; a: ZodiacId | ''; b: ZodiacId | ''; take: string; deck: number; v: 'v1'; utm_source: string; utm_medium: string; utm_campaign: string }
 export const searchDefaults: GameSearch = {view:'',a:'',b:'',take:'',deck:0,v:'v1',utm_source:'',utm_medium:'',utm_campaign:''}

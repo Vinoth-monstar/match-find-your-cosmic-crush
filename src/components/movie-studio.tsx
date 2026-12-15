@@ -7,7 +7,7 @@ import type { Zodiac, ZodiacId } from '@/data/zodiac'
 import type { CampaignConfig } from '@/data/campaigns'
 import type { GameSearch, GameView } from '@/lib/game-state'
 import { pairResult } from '@/lib/game-engine'
-import { guardianNames, observatory } from '@/data/guardians'
+import { guardianNames } from '@/data/guardians'
 import { GuardianStage } from './guardian-stage'
 import { SignPicker } from './sign-picker'
 import { CastInputs } from './casting-room'
@@ -18,19 +18,21 @@ type Props = {
   view: GameView; cast: Cast; a?: Zodiac; b?: Zodiac; search: GameSearch; campaign: CampaignConfig
   soundEnabled: boolean; still: boolean; hidden: boolean; ready: boolean; named: boolean
   update: (patch: Partial<Cast>) => void; next: (film?: FilmId) => void; back: () => void
+  jump: (chapter: StudioChapter, film?: FilmId) => void
   go: (view: GameView, patch?: Partial<GameSearch>, replace?: boolean) => void; selectRasi: (id: ZodiacId, partner: boolean) => void
   reveal: () => void; recast: () => void; help: () => void; resume?: () => void
 }
 
 const chapters = [
-  { label: 'Film', icon: Film },
-  { label: 'Cast', icon: UsersRound },
-  { label: 'Rasis', icon: Sparkles },
-  { label: 'Story', icon: Clapperboard },
-]
+  { id: 'film', label: 'Film', icon: Film },
+  { id: 'cast', label: 'Cast', icon: UsersRound },
+  { id: 'rasis', label: 'Rasis', icon: Sparkles },
+  { id: 'story', label: 'Story', icon: Clapperboard },
+] as const
+export type StudioChapter = typeof chapters[number]['id']
 
 export function MovieStudio(props: Props) {
-  const { view, cast, a, b, search, campaign, soundEnabled, still, hidden, ready, named, update, next, back, go, selectRasi, reveal, recast, help, resume } = props
+  const { view, cast, a, b, search, campaign, soundEnabled, still, hidden, ready, named, update, next, back, jump, go, selectRasi, reveal, recast, help, resume } = props
   const pickingFilm = view === 'intro' || view === 'casting'
   const [filmChoice, setFilmChoice] = useState<FilmId>()
   const filmId = pickingFilm ? filmChoice ?? cast.film : cast.film
@@ -40,15 +42,21 @@ export function MovieStudio(props: Props) {
   const partnerPick = view === 'crush'
   const selectingRasi = view === 'pick' || partnerPick
   const meeting = view === 'meeting'
-  const ending = view === 'result' || view === 'share'
-  const result = ending && a && b ? pairResult(a.id, b.id) : undefined
-  const showStage = a && (firstArrival || partnerPick || meeting || ending)
-  const anonymous = ending && !named
+  const premiere = view === 'premiere'
+  const ending = view === 'result' || view === 'share' || premiere
+  const result = ending && !premiere && a && b ? pairResult(a.id, b.id) : undefined
+  const showStage = !pickingFilm && view !== 'credits'
+  const anonymous = ending && !search.take
   const chapter = pickingFilm ? 0 : view === 'credits' ? 1 : ending ? 3 : 2
   const [query, setQuery] = useState('')
+  const studio = useRef<HTMLElement>(null)
+  const searchInput = useRef<HTMLInputElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const movieIds = findFilms(query)
   const title = anonymous ? 'Cosmic Crush' : film.title
+  const castLine = cast.name || cast.partnerName ? (cast.name || 'You') + ' × ' + (cast.partnerName || 'Your co-star') : ''
+  const partner = meeting || ending ? b : undefined
+  const completed = [Boolean(search.take), named, Boolean(a && b), view === 'share' && named]
   const continueToPartner = () => go('crush', {}, true)
 
   useEffect(() => {
@@ -60,13 +68,33 @@ export function MovieStudio(props: Props) {
   useEffect(() => { if (panel.current) panel.current.scrollTop = 0 }, [chapter, view])
   useEffect(() => {
     const viewport = window.visualViewport
-    if (!viewport) return
-    const sync = () => document.documentElement.style.setProperty('--studio-viewport', viewport.height + 'px')
-    sync()
-    viewport.addEventListener('resize', sync)
+    const container = studio.current
+    if (!viewport || !container) return
+    const compact = window.matchMedia('(max-width: 760px), (pointer: coarse) and (max-height: 550px)')
+    let frame = 0
+    const keepFocusedFieldVisible = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        const field = document.activeElement
+        const editing = compact.matches && Math.abs(viewport.scale - 1) < .01 && field instanceof HTMLInputElement &&
+          container.contains(field) && ['text', 'search', 'number'].includes(field.type)
+        // Leave the layout in place. Extra space after it lets the page scroll past the keyboard.
+        const covered = editing ? Math.max(0, window.innerHeight - viewport.height) : 0
+        container.style.setProperty('--keyboard-clearance', covered > 100 ? covered + 'px' : '0px')
+        if (!editing) return
+        const overlap = field.getBoundingClientRect().bottom + 16 - (viewport.offsetTop + viewport.height)
+        if (overlap > 0) window.scrollBy(0, Math.ceil(overlap))
+      })
+    }
+    viewport.addEventListener('resize', keepFocusedFieldVisible)
+    container.addEventListener('focusin', keepFocusedFieldVisible)
+    container.addEventListener('focusout', keepFocusedFieldVisible)
     return () => {
-      viewport.removeEventListener('resize', sync)
-      document.documentElement.style.removeProperty('--studio-viewport')
+      cancelAnimationFrame(frame)
+      viewport.removeEventListener('resize', keepFocusedFieldVisible)
+      container.removeEventListener('focusin', keepFocusedFieldVisible)
+      container.removeEventListener('focusout', keepFocusedFieldVisible)
+      container.style.removeProperty('--keyboard-clearance')
     }
   }, [])
 
@@ -91,49 +119,74 @@ export function MovieStudio(props: Props) {
   } else if (meeting) {
     heading = 'Your guardians meet'
     prompt = 'See their entrance, then reveal your chemistry.'
-  } else if (view === 'share' && named) {
+  } else if (premiere || (view === 'share' && named)) {
     heading = 'Make it a Story'
-    prompt = 'A six-second vertical short with your cast and rasis.'
+    prompt = premiere ? 'Add your cast and both rasis to create a Story.' : 'A six-second vertical short with your cast and rasis.'
   } else if (ending) {
     heading = 'Your movie match'
   }
 
-  return <section className="movie-studio" data-chapter={chapter} data-view={view} style={{ '--film-glow': film.color, '--film-tint': film.light } as CSSProperties}>
-    <div className={showStage ? 'studio-art has-guardians' : 'studio-art'}>
+  return <section ref={studio} className="movie-studio" data-chapter={chapter} data-view={view} style={{ '--film-glow': film.color, '--film-tint': film.light } as CSSProperties}>
+    <nav className="studio-chapters" aria-label="Story steps">
+      {chapters.map(({id, label, icon: Icon}, i) => <button type="button" key={id}
+        aria-current={chapter === i ? 'step' : undefined} data-done={completed[i]} onClick={() => {
+          if (chapter === i && (id !== 'story' || view !== 'result')) return
+          searchInput.current?.blur()
+          jump(id, pickingFilm ? filmId : undefined)
+        }}>
+        {completed[i] && i !== chapter ? <Check size={15} aria-hidden="true"/> : <Icon size={15} aria-hidden="true"/>}
+        {label}
+      </button>)}
+    </nav>
+    {showStage ? <div className="studio-art studio-arena">
+      <StudioGuardians key={`${view === 'pick' ? 'pick-' : ''}${a?.id ?? 'waiting'}-${partner?.id ?? ''}`} first={a} partner={partner}
+        arrival={firstArrival || meeting} still={still} hidden={hidden} soundEnabled={soundEnabled}
+        onSettled={ready ? firstArrival ? continueToPartner : meeting ? reveal : undefined : undefined}
+        caption={<div className="arena-credit">
+          {!anonymous && <img src={movieThumbnail(cast.film)} alt=""/>}
+          <div><strong>{title}</strong>
+            <span>{castLine || (anonymous ? 'Rasi Match' : film.year + ' · ' + film.genre)}</span>
+          </div>
+        </div>}/>
+    </div> : <div className="studio-art">
       <div className="studio-poster">
-        <div className="studio-film-image" key={anonymous ? 'observatory' : filmId}>
-          <img className="studio-key-art" src={anonymous ? observatory : movieArt(filmId)}
-            alt={anonymous ? 'Zodiac observatory' : film.title + ' original illustrated movie poster'}/>
+        <div className="studio-film-image" key={filmId}>
+          <img className="studio-key-art" src={movieArt(filmId)} alt={film.title + ' original illustrated movie poster'}/>
           {pickingFilm && <Flight/>}
         </div>
         <div className="studio-billing" key={title}>
-          <span className="film-meta"><Film size={13}/><span>{anonymous ? 'Rasi Match Cinema' : film.year + ' · ' + film.genre}</span></span>
+          <span className="film-meta"><Film size={13}/><span>{film.year + ' · ' + film.genre}</span></span>
           <strong data-long={title.length > 26}>{title}</strong>
           {cast.name || cast.partnerName
             ? <p><span>{cast.name || 'You'}</span><Heart aria-hidden="true" size={12}/><span>{cast.partnerName || 'Your co-star'}</span></p>
-            : !showStage && film.song && <p>{film.song}</p>}
+            : film.song && <p>{film.song}</p>}
         </div>
       </div>
-      {showStage && a && <div className="studio-encounter">
-        <StudioGuardians key={a.id + '-' + (b && (meeting || ending) ? b.id : '')} first={a} partner={meeting || ending ? b : undefined}
-          arrival={firstArrival || meeting} still={still} hidden={hidden} soundEnabled={soundEnabled}
-          onSettled={ready ? firstArrival ? continueToPartner : meeting ? reveal : undefined : undefined}/>
-      </div>}
-    </div>
+    </div>}
     <div className="studio-desk">
-      <ol className="studio-chapters" aria-label="Story progress">
-        {chapters.map(({label, icon: Icon}, i) => <li key={label} aria-current={chapter === i ? 'step' : undefined} data-done={chapter > i}>
-          {chapter > i ? <Check size={14}/> : <Icon size={14}/>} <span>{label}</span>
-        </li>)}
-      </ol>
       <header className="studio-heading" key={heading}>
         <h1>{heading}</h1>
-        {(!ending || view === 'share' && named) && <p>{prompt}</p>}
+        {(!ending || premiere || view === 'share' && named) && <p>{prompt}</p>}
       </header>
+      {chapter === 2 && <div className="rasi-leads" role="group" aria-label="Choose whose rasi to edit">
+        <button type="button" aria-pressed={!partnerPick && !meeting} onClick={() => go('pick')}>
+          <span>{cast.name || 'You'}</span><strong>{a?.englishName ?? 'Choose a rasi'}</strong>
+        </button>
+        <button type="button" aria-pressed={partnerPick || meeting} disabled={!a} onClick={() => go('crush')}>
+          <span>{cast.partnerName || 'Co-star'}</span><strong>{b?.englishName ?? 'Choose a rasi'}</strong>
+        </button>
+      </div>}
       {pickingFilm && <div className="catalogue-search">
-        <label className="movie-search"><Search size={18}/><input type="search" aria-label="Search movies"
+        <form className="movie-search" role="search" onSubmit={event => {
+          event.preventDefault()
+          searchInput.current?.blur()
+        }}><Search size={18} aria-hidden="true"/><input ref={searchInput} type="search" aria-label="Search movies"
+          autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false} enterKeyHint="search"
           placeholder="Search films or songs" value={query} onChange={event => setQuery(event.target.value)}/>
-          {query && <button type="button" aria-label="Clear search" onClick={() => setQuery('')}><X size={15}/></button>}</label>
+          {query && <button type="button" aria-label="Clear search" onClick={() => {
+            setQuery('')
+            searchInput.current?.focus()
+          }}><X size={17}/></button>}</form>
         <span role="status">{movieIds.length} {movieIds.length === 1 ? 'film' : 'films'}</span>
       </div>}
       <div className="studio-scroll" ref={panel}>
@@ -141,7 +194,10 @@ export function MovieStudio(props: Props) {
           {pickingFilm && (movieIds.length > 0
             ? <div className="movie-choices" role="group" aria-label="Choose a love movie">{movieIds.map(id => {
               const { title, year, song } = films[id]
-              return <button type="button" key={id} aria-label={`${title} (${year})`} aria-pressed={id === filmId} onClick={() => setFilmChoice(id)}>
+              return <button type="button" key={id} aria-label={`${title} (${year})`} aria-pressed={id === filmId} onClick={() => {
+                searchInput.current?.blur()
+                setFilmChoice(id)
+              }}>
                 <span className="mini-poster"><img src={movieThumbnail(id)} alt="" loading="lazy" decoding="async"/>
                   <small>{year}</small>{id === filmId && <i><Check size={14}/></i>}</span>
                 <strong>{title}</strong>{song && <span className="poster-track">{song}</span>}
@@ -151,8 +207,19 @@ export function MovieStudio(props: Props) {
           {view === 'credits' && <CastInputs cast={cast} update={update} next={next}/>}
           {selectingRasi && <SignPicker selected={partnerPick ? search.b : search.a}
             label={partnerPick ? 'Choose co-star’s rasi' : 'Choose your rasi'} onSelect={id => selectRasi(id, partnerPick)}/>}
-          {ending && a && b && result && <CinemaEnding view={view} a={a} b={b} cast={named ? cast : undefined} result={result}
-            search={search} campaign={campaign} share={() => go('share')} recast={recast}/>}
+          {premiere && <div className="premiere-checklist">
+            <button type="button" onClick={() => jump('cast')}><UsersRound size={19}/>
+              <span><strong>Cast</strong>{named ? castLine : 'Add both names'}</span>
+              {named ? <Check size={17}/> : <ArrowRight size={17}/>}
+            </button>
+            <button type="button" onClick={() => jump('rasis')}><Sparkles size={19}/>
+              <span><strong>Rasis</strong>{a && b ? a.englishName + ' × ' + b.englishName : 'Choose both signs'}</span>
+              {a && b ? <Check size={17}/> : <ArrowRight size={17}/>}
+            </button>
+            {named && a && b && <button className="studio-primary" type="button" onClick={() => go('share')}>Make our Story <ArrowRight size={17}/></button>}
+          </div>}
+          {a && b && result && <CinemaEnding view={view} a={a} b={b} cast={named ? cast : undefined} result={result}
+            search={search} campaign={campaign} share={() => go('share')} recast={search.take ? () => jump('cast') : recast}/>}
         </div>
       </div>
       {pickingFilm && <div className="studio-actions">
@@ -164,13 +231,14 @@ export function MovieStudio(props: Props) {
       </div>}
       {firstArrival && <button className="studio-primary" type="button" onClick={continueToPartner}>Choose co-star’s rasi <ArrowRight size={17}/></button>}
       {meeting && <button className="studio-primary" type="button" onClick={reveal}>Reveal now <Sparkles size={16}/></button>}
-      {ending && named && <button className="studio-secondary studio-recast" type="button" onClick={recast}><Shuffle size={16}/> Try another movie</button>}
+      {partnerPick && b && <button className="studio-primary" type="button" onClick={() => go('meeting')}>Reveal match <Sparkles size={16}/></button>}
+      {ending && !premiere && named && <button className="studio-secondary studio-recast" type="button" onClick={recast}><Shuffle size={16}/> Try another movie</button>}
       {!pickingFilm && <div className="studio-foot">
         <button type="button" onClick={back}><ArrowLeft size={14}/> Back</button>
         {selectingRasi && <button type="button" onClick={help}><span lang="ta">என் ராசி தெரியல</span></button>}
         {partnerPick && a && <button type="button" onClick={() => go('vibe')}>My love vibe</button>}
-        {ending && named && <button type="button" onClick={() => go('credits')}>Edit cast</button>}
-        {ending && <button type="button" onClick={() => go('crush', { b: '' })}>Change rasi</button>}
+        {ending && !premiere && named && <button type="button" onClick={() => go('credits')}>Edit cast</button>}
+        {ending && !premiere && <button type="button" onClick={() => go('pick')}>Change rasi</button>}
       </div>}
     </div>
   </section>

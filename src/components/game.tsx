@@ -11,6 +11,7 @@ import type { CampaignEvent } from '@/lib/analytics'
 import { RooftopScene, type Camera as CameraShot } from './rooftop-scene'
 import { Soundtrack } from './soundtrack'
 import { MovieStudio } from './movie-studio'
+import type { StudioChapter } from './movie-studio'
 import { castReady, emptyCast, readCast } from '@/data/cinema'
 import type { Cast, FilmId } from '@/data/cinema'
 import { useTapSounds } from '@/lib/tap-sounds'
@@ -59,9 +60,8 @@ export function Game({search,onChange,campaign=mainCampaign}:{search:GameSearch;
   const cast = castKey && draft.key === castKey ? draft.value : emptyCast
   const hasCast = Boolean(castKey && castReady(cast))
   const needsCasting = requestedView === 'pick' && !search.take && !a
-  const incomplete = ready && castKey && draft.key === castKey && !hasCast &&
-    !['intro','casting','credits'].includes(requestedView)
-  const view:GameView = needsCasting ? 'casting' : incomplete ? 'credits' : requestedView
+  const incompleteStory = requestedView === 'share' && Boolean(b && castKey) && !hasCast
+  const view:GameView = needsCasting ? 'casting' : incompleteStory ? 'premiere' : requestedView
 
   useEffect(() => {
     if (castKey) setDraft(previous => previous.key === castKey ? previous : {key:castKey, value:readCast(castKey)})
@@ -92,6 +92,19 @@ export function Game({search,onChange,campaign=mainCampaign}:{search:GameSearch;
     if (pickingFilm && !hasCast) track('game_start')
     const next = pickingFilm && !(hasCast && a && b) ? 'credits' : a ? (b ? 'result' : 'crush') : 'pick'
     onChange({...search, take, view: next})
+  }
+  function jumpToChapter(chapter: StudioChapter, film?: FilmId) {
+    const targets: Record<StudioChapter, GameView> = {
+      film: 'casting',
+      cast: 'credits',
+      rasis: a && !b ? 'crush' : 'pick',
+      story: a && b && hasCast ? 'share' : 'premiere',
+    }
+    const take = search.take || newTake()
+    if (!search.take || (film && film !== cast.film)) {
+      saveCast(`rasi:cast:${campaign.id}:${take}`, {...cast, film: film ?? cast.film})
+    }
+    onChange({...search, take, view: targets[chapter]})
   }
   const mainRef=useRef<HTMLElement>(null)
   const previousView=useRef(view)
@@ -144,13 +157,14 @@ export function Game({search,onChange,campaign=mainCampaign}:{search:GameSearch;
   const back=()=>{
     if(view==='casting')go(a&&b?'result':'intro',a&&b?{}:{a:'',b:'',take:''})
     if(view==='credits')go('casting')
-    if(view==='pick')go('credits',{a:'',b:''})
-    if(view==='arrival')go('pick',{a:'',b:''})
-    if(view==='meeting')go('crush',{b:''})
+    if(view==='pick')go('credits')
+    if(view==='arrival')go('pick')
+    if(view==='meeting')go('crush')
     if(view==='vibe')go('pick',{b:''})
     if(view==='deck')go('vibe',{b:''})
-    if(view==='crush')go('pick',{b:''})
-    if(view==='result')go('crush',{b:''})
+    if(view==='crush')go('pick')
+    if(view==='result')go('crush')
+    if(view==='premiere')go(b?'result':a?'crush':'pick')
     if(view==='share')go(b?'result':'deck')
   }
   const studio = !['vibe','deck'].includes(view) && !(view==='share' && !b)
@@ -185,8 +199,8 @@ export function Game({search,onChange,campaign=mainCampaign}:{search:GameSearch;
       </header>
       <main ref={mainRef} id="game-content" className="relative flex-1">
         {studio?<MovieStudio view={view} cast={cast} a={a} b={b} named={hasCast} search={search} campaign={campaign}
-          ready={ready} hidden={paused || previewPlaying} still={still} soundEnabled={soundEnabled} update={updateCast} next={castingNext} back={back} go={go}
-          selectRasi={(id,partner)=>{if(partner)go('meeting',{b:id});else{track('rasi_selected');go('arrival',{a:id,b:'',deck:0})}}}
+          ready={ready} hidden={paused || previewPlaying} still={still} soundEnabled={soundEnabled} update={updateCast} next={castingNext} back={back} go={go} jump={jumpToChapter}
+          selectRasi={(id,partner)=>{if(partner)go('meeting',{b:id});else{track('rasi_selected');go('arrival',{a:id,deck:0})}}}
           reveal={()=>{if(soundEnabled)playTap('reveal');onChange({...search,view:'result'},true)}}
           recast={()=>startCasting(true)} help={()=>setModal('rasi')} resume={saved?()=>onChange({...saved,utm_source:search.utm_source||saved.utm_source}):undefined}/>:
         <div className="play-spread">

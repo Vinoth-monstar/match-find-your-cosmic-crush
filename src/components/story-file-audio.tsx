@@ -120,7 +120,7 @@ export function StoryFileAudio({filmTitle,video,presetKey,suggestedStart=0,onPre
         }
       }}>
         <label htmlFor="story-audio-start">Start (seconds)</label>
-        <input id="story-audio-start" type="number" inputMode="decimal" min="0" step="any" required disabled={saving} value={startTime} onChange={event=>setDraftStart(event.target.value)}/>
+        <input id="story-audio-start" type="number" inputMode="decimal" enterKeyHint="done" min="0" step="any" required disabled={saving} value={startTime} onChange={event=>setDraftStart(event.target.value)}/>
         <button type="submit" disabled={saving||!timingChanged||!startTime.trim()}>Apply timing</button>
       </form>}
       {!current&&<p className="studio-hint" role="status">{video?'Adding the selected audio…':'Preparing the video…'}</p>}

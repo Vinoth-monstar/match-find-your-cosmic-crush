@@ -1,25 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Film, RotateCcw } from 'lucide-react'
+import { RotateCcw } from 'lucide-react'
 import { Flight } from './rooftop-scene'
 import { useForegroundAudio } from '@/lib/foreground-audio'
 import type { Zodiac } from '@/data/zodiac'
 import { guardianArt, guardianCue, guardianFilm, guardianNames, isPluralGuardian, observatory } from '@/data/guardians'
 
 type StageProps = {
-  first: Zodiac
+  first?: Zodiac
   partner?: Zodiac
   arrival?: boolean
   still: boolean
   hidden: boolean
   soundEnabled: boolean
   onSettled?: () => void
-  overlay?: ReactNode
-  featured?: boolean
+  caption: ReactNode
 }
 
 /** Both directions use the same camera and resting marks as the still composition. */
-export function GuardianStage({ first, partner, arrival, still, hidden, featured, soundEnabled, onSettled, overlay }: StageProps) {
+export function GuardianStage({ first, partner, arrival, still, hidden, soundEnabled, onSettled, caption }: StageProps) {
   const actor = partner ?? first
   const { media: video, bindings: videoAudio } = useForegroundAudio<HTMLVideoElement>('scene')
   const hasPlayedFilm = useRef(false)
@@ -27,7 +26,7 @@ export function GuardianStage({ first, partner, arrival, still, hidden, featured
   const frame = useRef<HTMLElement>(null)
   const [visible, setVisible] = useState(false)
   const [phase, setPhase] = useState<'ready' | 'playing' | 'ended' | 'blocked' | 'failed'>('ready')
-  const shouldAnimate = Boolean(arrival && !still && phase !== 'failed')
+  const shouldAnimate = Boolean(actor && arrival && !still && phase !== 'failed')
 
   useEffect(() => {
     const target = frame.current
@@ -78,26 +77,22 @@ export function GuardianStage({ first, partner, arrival, still, hidden, featured
   return <figure className="guardian-reel" ref={frame}>
     <div className="guardian-screen">
       <img src={observatory} className="guardian-sky" alt=""/>
-      {arrival && still && !hasPlayedFilm.current && <audio {...cueAudio} src={guardianCue(actor.id)} preload="none"/>}
-      {shouldAnimate && <video {...videoAudio} muted={!soundEnabled} playsInline preload="metadata"
+      {actor && arrival && still && !hasPlayedFilm.current && <audio {...cueAudio} src={guardianCue(actor.id)} preload="none"/>}
+      {actor && shouldAnimate && <video {...videoAudio} muted={!soundEnabled} playsInline preload="metadata"
         className="guardian-film" style={{ opacity: playing ? 1 : 0 }}
         src={guardianFilm(actor.id, Boolean(partner))} aria-hidden="true"
         onPlaying={event => { videoAudio.onPlaying(event); hasPlayedFilm.current = true; setPhase('playing') }}
         onEnded={event => { videoAudio.onEnded(event); setPhase('ended') }}
         onError={event => { videoAudio.onError(event); setPhase('failed') }}/>}
-      {(!playing || partner) && <img className="guardian-actor first" src={guardianArt(first.id)} alt={guardianNames[first.id]}/>}
+      {first && (!playing || partner) && <img className="guardian-actor first" src={guardianArt(first.id)} alt={guardianNames[first.id]}/>}
       {partner && !playing && <img className="guardian-actor partner" src={guardianArt(partner.id)} alt={guardianNames[partner.id]}/>}
-      {partner && <Flight/>}
-      <span className="guardian-slug"><i/> {featured ? 'CAST PREVIEW' : partner ? 'THE ENCOUNTER' : 'THE ARRIVAL'}</span>
-      {!partner && <div className="guardian-callout" aria-hidden="true"><span>{first.glyph}</span><i>{guardianNames[first.id]}</i></div>}
-      {overlay}
-      {playing && <span className="sr-only">{guardianNames[actor.id]} {isPluralGuardian(actor.id) ? 'enter' : 'enters'} the observatory.</span>}
+      {(!first || partner) && <Flight/>}
+      {first && partner && <span className="guardian-slug"><i/> {first.englishName} × {partner.englishName}</span>}
+      {first && !partner && <div className="guardian-callout" aria-hidden="true"><span>{first.glyph}</span><i>{guardianNames[first.id]}</i></div>}
+      {actor && playing && <span className="sr-only">{guardianNames[actor.id]} {isPluralGuardian(actor.id) ? 'enter' : 'enters'} the observatory.</span>}
     </div>
     <figcaption>
-      <Film size={17} aria-hidden="true"/>
-      <div><small>{featured ? 'FEATURED GUARDIAN' : partner ? 'YOUR TWO GUARDIANS' : 'YOUR GUARDIAN'}</small>
-        <strong>{first.englishName}{partner ? ' × ' + partner.englishName : ' · ' + guardianNames[first.id]}</strong>
-      </div>
+      {caption}
       {arrival && !still && (phase === 'ended' || phase === 'blocked') && <button type="button" onClick={replay} className="replay-guardian"><RotateCcw size={14}/> {phase === 'ended' ? 'Replay' : 'Play entrance'}</button>}
     </figcaption>
   </figure>
