@@ -75,7 +75,6 @@ export function GuardianStage({ first, partner, arrival, still, hidden, featured
   }
 
   const playing = shouldAnimate && phase === 'playing'
-  const waitingForFilm = shouldAnimate && phase === 'ready'
   return <figure className="guardian-reel" ref={frame}>
     <div className="guardian-screen">
       <img src={observatory} className="guardian-sky" alt=""/>
@@ -86,9 +85,9 @@ export function GuardianStage({ first, partner, arrival, still, hidden, featured
         onPlaying={event => { videoAudio.onPlaying(event); hasPlayedFilm.current = true; setPhase('playing') }}
         onEnded={event => { videoAudio.onEnded(event); setPhase('ended') }}
         onError={event => { videoAudio.onError(event); setPhase('failed') }}/>}
-      {((!playing && !waitingForFilm) || partner) && <img className="guardian-actor first" src={guardianArt(first.id)} alt={guardianNames[first.id]}/>}
-      {partner && !playing && !waitingForFilm && <img className="guardian-actor partner" src={guardianArt(partner.id)} alt={guardianNames[partner.id]}/>}
-      {partner && !playing && !waitingForFilm && <Flight/>}
+      {(!playing || partner) && <img className="guardian-actor first" src={guardianArt(first.id)} alt={guardianNames[first.id]}/>}
+      {partner && !playing && <img className="guardian-actor partner" src={guardianArt(partner.id)} alt={guardianNames[partner.id]}/>}
+      {partner && <Flight/>}
       <span className="guardian-slug"><i/> {featured ? 'CAST PREVIEW' : partner ? 'THE ENCOUNTER' : 'THE ARRIVAL'}</span>
       {!partner && <div className="guardian-callout" aria-hidden="true"><span>{first.glyph}</span><i>{guardianNames[first.id]}</i></div>}
       {overlay}

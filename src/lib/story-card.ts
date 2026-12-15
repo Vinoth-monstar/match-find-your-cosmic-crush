@@ -58,6 +58,7 @@ function paragraph(ctx:CanvasRenderingContext2D,text:string,y:number,{size=40,wi
 }
 async function loadArt(url: string): Promise<HTMLImageElement> {
   const art = new Image()
+  art.crossOrigin = 'anonymous'
   art.src = url
   await art.decode()
   return art

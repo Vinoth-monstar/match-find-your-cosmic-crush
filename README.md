@@ -22,6 +22,10 @@ Use approved source/medium/campaign tags (letters, numbers, underscore, dash; ma
 
 ## Story cards and sharing
 
+Bundled artwork, guardian videos and effects live under `public/media/`. The MonstarX GitHub sync copies text. For builds on MonstarX, `src/routes/media.$.ts` redirects missing bundled media to the pinned public GitHub asset revision. Update that revision after adding or replacing bundled media in GitHub. Browser-only Story encoding is loaded from the text files under `public/workers/` and uses pinned browser distributions.
+
+The film-song catalogue travels with the app. To enable audio embedding in a hosted Story, use MonstarX Storage and place each six-second AAC excerpt at `public/media/cinema/soundtracks/<film-id>.m4a` with content type `audio/mp4`. Local development serves the same URL from the gitignored `.local/story-soundtracks/` folder. For a missing excerpt, the Story screen offers the silent download and the film’s Instagram song suggestion.
+
 Canvas 2D waits for Noto Sans Tamil and Space Grotesk; whole-word wrapping keeps Tamil clusters together, with text scaling for safe areas. Font failure gives a retry plus a working result link. Creator logos require CORS; an unavailable logo is omitted without blocking the text credit. Web Share checks file support, handles cancellation without an error, and exposes Download Card, Copy Link and a selectable manual-copy field. Instagram Stories may require saving and posting manually; no automatic posting or follow verification is promised.
 
 Static social artwork is a real 1200×630 PNG served by `/campaign-preview.png`. Managed SEO settings own metadata, robots, sitemap and llms.txt. Indexability/site URL remain controlled by the owner in Tools → Reach → SEO/GEO. Republish to apply changes live and verify published URLs before announcing launch.

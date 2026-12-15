@@ -1,14 +1,55 @@
+// Browser-only Story audio runtime. MonstarX manages package.json, so use pinned browser modules.
 import {
-  ALL_FORMATS, AudioBufferSink, AudioBufferSource, BlobSource, BufferTarget,
-  canEncodeAudio, Input, Mp4OutputFormat, Output,
-} from 'mediabunny'
-import type { StoryAudio } from './saved-story-audio'
+  ALL_FORMATS, AudioBufferSink, AudioBufferSource, BlobSource, BufferTarget, canEncodeAudio,
+  EncodedAudioPacketSource, EncodedPacketSink, EncodedVideoPacketSource, Input,
+  MP4, Mp4OutputFormat, Output,
+} from 'https://esm.sh/mediabunny@1.66.7'
+
+/** Copy the encoded H.264 and AAC packets into one MP4 without re-encoding on the phone. */
+export async function addStoryScore(video, score, credit) {
+  const picture=new Input({formats:[MP4],source:new BlobSource(video)})
+  const music=new Input({formats:[MP4],source:new BlobSource(score)})
+  try {
+    const [videoTrack,audioTrack]=await Promise.all([picture.getPrimaryVideoTrack(),music.getPrimaryAudioTrack()])
+    if (!videoTrack || !audioTrack) throw new Error('Missing picture or soundtrack.')
+    const [videoConfig,audioConfig]=await Promise.all([videoTrack.getDecoderConfig(),audioTrack.getDecoderConfig()])
+    if (!videoConfig || !audioConfig) throw new Error('Invalid Story media.')
+    const target=new BufferTarget()
+    const output=new Output({format:new Mp4OutputFormat({fastStart:'in-memory'}),target})
+    const pictures=new EncodedVideoPacketSource('avc')
+    const sound=new EncodedAudioPacketSource('aac')
+    output.addVideoTrack(pictures)
+    output.addAudioTrack(sound)
+    if (credit) output.setMetadataTags({comment:credit})
+    await output.start()
+    const copyVideo=async()=>{
+      for await(const packet of new EncodedPacketSink(videoTrack).packets()) {
+        await pictures.add(packet,{decoderConfig:videoConfig})
+      }
+      pictures.close()
+    }
+    const copyAudio=async()=>{
+      for await(const packet of new EncodedPacketSink(audioTrack).packets()) {
+        if (packet.timestamp+packet.duration<=0) continue // AAC encoder priming
+        await sound.add(packet,{decoderConfig:audioConfig})
+      }
+      sound.close()
+    }
+    await Promise.all([copyVideo(),copyAudio()])
+    await output.finalize()
+    if (!target.buffer) throw new Error('Could not finish the Story with music.')
+    return new Blob([target.buffer],{type:'video/mp4'})
+  } finally {
+    picture.dispose()
+    music.dispose()
+  }
+}
 
 const SAMPLE_RATE = 48000
 const DURATION = 6
 const CHANNELS = 2
 
-async function readExcerpt(file: File, start: number | undefined, suggestedStart: number, signal: AbortSignal) {
+async function readExcerpt(file, start, suggestedStart, signal) {
   const input = new Input({formats: ALL_FORMATS, source: new BlobSource(file)})
   const dispose = () => input.dispose()
   signal.addEventListener('abort', dispose, {once:true})
@@ -65,11 +106,11 @@ async function readExcerpt(file: File, start: number | undefined, suggestedStart
   }
 }
 
-export async function prepareStoryAudio(file: File, start: number | undefined, suggestedStart: number, signal: AbortSignal): Promise<StoryAudio> {
+export async function prepareStoryAudio(file, start, suggestedStart, signal) {
   const timing = await readExcerpt(file, start, suggestedStart, signal)
   signal.throwIfAborted()
   if (!(await canEncodeAudio('aac',{numberOfChannels:CHANNELS,sampleRate:SAMPLE_RATE,bitrate:160000}))) {
-    const {registerAacEncoder} = await import('@mediabunny/aac-encoder')
+    const {registerAacEncoder} = await import('https://esm.sh/@mediabunny/aac-encoder@1.66.7?deps=mediabunny@1.66.7')
     registerAacEncoder()
   }
   signal.throwIfAborted()

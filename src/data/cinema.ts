@@ -1,4 +1,5 @@
 import { filmExpansion } from './cinema-expansion'
+import { expandedFilmSongs } from './cinema-songs'
 
 type Film = {
   title: string
@@ -115,12 +116,13 @@ const originalFilms = {
 export type FilmId = keyof typeof originalFilms | keyof typeof filmExpansion
 export const films: Readonly<Record<FilmId, Film>> = {
   ...originalFilms,
-  ...Object.fromEntries<Film>(Object.entries(filmExpansion).map(([id, film]) => [id, {
+  ...Object.fromEntries<Film>((Object.keys(filmExpansion) as (keyof typeof filmExpansion)[]).map(id => [id, {
     color: '#703d59',
     light: '#f2d3c5',
     roles: ['First lead', 'Second lead'],
     aliases: [],
-    ...film,
+    ...filmExpansion[id],
+    ...expandedFilmSongs[id],
   }])) as Record<keyof typeof filmExpansion, Film>,
 }
 

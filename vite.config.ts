@@ -3,6 +3,7 @@ import { defineConfig, type Plugin } from 'vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { localStorySoundtracks } from './scripts/local-story-soundtracks'
 
 // monstarx:tailwind-sources
 // Tailwind makes a stylesheet from the class names it finds in every file under the project, and it only
@@ -55,5 +56,5 @@ function tailwindAppSources(): Plugin {
 export default defineConfig({
   resolve: { tsconfigPaths: true },
   optimizeDeps: { exclude: ['maplibre-gl'] },
-  plugins: [tailwindAppSources(), tailwindcss(), tanstackStart(), viteReact()],
+  plugins: [localStorySoundtracks(), tailwindAppSources(), tailwindcss(), tanstackStart(), viteReact()],
 })

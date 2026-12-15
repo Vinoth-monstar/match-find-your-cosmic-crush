@@ -4,6 +4,7 @@ import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { cloudflare } from '@cloudflare/vite-plugin'
+import { localStorySoundtracks } from './scripts/local-story-soundtracks'
 
 // monstarx:tailwind-sources
 // Tailwind makes a stylesheet from the class names it finds in every file under the project, and it only
@@ -60,5 +61,5 @@ export default defineConfig({
   // imports its worker with ?worker&url so published builds emit the worker and its shared module.
   optimizeDeps: { exclude: ['maplibre-gl'] },
   // tailwindAppSources must come before tailwindcss: both run first ("pre"), in this order.
-  plugins: [cloudflare({ viteEnvironment: { name: 'ssr' } }), tailwindAppSources(), tailwindcss(), tanstackStart(), viteReact()],
+  plugins: [localStorySoundtracks(), cloudflare({ viteEnvironment: { name: 'ssr' } }), tailwindAppSources(), tailwindcss(), tanstackStart(), viteReact()],
 })

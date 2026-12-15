@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { ArrowRight, ChevronDown, SlidersHorizontal } from 'lucide-react'
-import { films, suggestedGender } from '@/data/cinema'
+import { ArrowRight, ChevronDown, SlidersHorizontal, UserRound } from 'lucide-react'
+import { castPortrait, films, suggestedGender } from '@/data/cinema'
 import type { Cast, Gender } from '@/data/cinema'
 
 export function CastInputs({cast,update,next}:{cast:Cast;update:(patch:Partial<Cast>)=>void;next:()=>void}) {
@@ -18,8 +18,17 @@ export function CastInputs({cast,update,next}:{cast:Cast;update:(patch:Partial<C
     next()
   }
   return <form className="cast-controls" onSubmit={submit}>
-    <div className="studio-inputs">{(['name','partnerName'] as const).map((key,i)=><label key={key}>{i?'Co-star’s name':'Your name'}
-      <input required autoComplete="off" maxLength={30} placeholder={i?'Their nickname':'Your nickname'} value={cast[key]} onChange={e=>{e.currentTarget.setCustomValidity('');update({[key]:e.currentTarget.value})}}/></label>)}</div>
+    <div className="studio-inputs">{(['name','partnerName'] as const).map((key,i)=>{
+      const gender = i ? cast.partnerGender : cast.gender
+      const portrait = castPortrait(cast.film, gender === 'open' || !gender ? (i ? 'man' : 'woman') : gender)
+      return <div className="cast-lead" key={key}>
+        <span className="cast-role"><span className="cast-avatar">{portrait ? <img src={portrait} alt=""/> : <UserRound size={18}/>}</span>
+          <span>{film.roles[i ? 1 - cast.role : cast.role]}</span></span>
+        <label>{i?'Co-star’s name':'Your name'}
+          <input required autoComplete="off" maxLength={30} placeholder={i?'Their nickname':'Your nickname'} value={cast[key]} onChange={e=>{e.currentTarget.setCustomValidity('');update({[key]:e.currentTarget.value})}}/>
+        </label>
+      </div>
+    })}</div>
     <button className="cast-options" type="button" aria-expanded={extras} onClick={()=>setExtras(!extras)}><SlidersHorizontal size={15}/> Edit roles, genders & birthdays <ChevronDown size={14}/></button>
     {extras&&<div className="cast-extras">
       <label>Your role<select value={cast.role} onChange={e=>update({role:e.target.value==='1'?1:0})}>{film.roles.map((role,i)=><option key={role} value={i}>{role}</option>)}</select></label>

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, Check, Copy, Download, Camera, Music2, Play, Share2, X } from 'lucide-react'
-import encoderAsset from 'h264-mp4-encoder/embuild/dist/h264-mp4-encoder.web.js?url'
+import { ArrowUpRight, AudioLines, Check, ChevronDown, Copy, Download, Camera, Music2, Play, Share2, X } from 'lucide-react'
 import { alternateCues, films, movieArt } from '@/data/cinema'
 import type { Cast } from '@/data/cinema'
 import type { Zodiac } from '@/data/zodiac'
@@ -13,6 +12,7 @@ import { trackEvent } from '@/lib/analytics'
 import { StoryFileAudio } from './story-file-audio'
 
 type Props = {cast:Cast; a:Zodiac; b:Zodiac; campaign:CampaignConfig; search:GameSearch}
+const encoderUrl='https://cdn.jsdelivr.net/npm/h264-mp4-encoder@1.0.12/embuild/dist/h264-mp4-encoder.web.js'
 
 export function StoryRelease({cast,a,b,campaign,search}:Props) {
   const film=films[cast.film]
@@ -24,6 +24,8 @@ export function StoryRelease({cast,a,b,campaign,search}:Props) {
   const [poster,setPoster]=useState<Blob>()
   const [clip,setClip]=useState<Blob>()
   const [silentClip,setSilentClip]=useState<Blob>()
+  const [recordingClip,setRecordingClip]=useState<Blob | null>()
+  const [recordingError,setRecordingError]=useState(false)
   const previewDialog=useRef<HTMLDialogElement>(null)
   const { media: previewVideo, bindings: previewAudio } = useForegroundAudio<HTMLVideoElement>('preview')
   const [progress,setProgress]=useState(0)
@@ -88,14 +90,36 @@ export function StoryRelease({cast,a,b,campaign,search}:Props) {
         `${new URL(selectedCue.source).host.replace(/^www\./,'')}${new URL(selectedCue.source).pathname}`,
         'creativecommons.org/licenses/by/4.0/',
       ]
-      worker.postMessage({encoderUrl:new URL(encoderAsset,window.location.href).href,poster:png,art,title:film.title,names:cast.name+' × '+cast.partnerName,creditLines})
+      worker.postMessage({encoderUrl,poster:png,art,title:film.title,names:cast.name+' × '+cast.partnerName,creditLines})
     }
     void prepare().catch(e=>{if(active)setError(e instanceof Error?e.message:'Please retry your Story export.')})
     return ()=>{active=false;aborter.abort();clearTimeout(timeout);worker?.terminate()}
   },[attempt,cast,a,b,campaign,search,film,selectedCue,scoreFile])
+  useEffect(()=>{
+    if (!silentClip) return
+    const controller=new AbortController()
+    const video=silentClip
+    setRecordingError(false)
+    async function addFilmRecording() {
+      const response=await fetch('/media/cinema/soundtracks/'+cast.film+'.m4a',{signal:controller.signal})
+      if (response.status===404) return null
+      if (!response.ok || !response.headers.get('content-type')?.startsWith('audio/mp4')) {
+        throw new Error('Film recording could not load.')
+      }
+      const {addStoryScore}=await import('@/lib/story-audio')
+      return addStoryScore(video,await response.blob())
+    }
+    void addFilmRecording().then(result=>{
+      if (!controller.signal.aborted) setRecordingClip(result)
+    }).catch(()=>{
+      if (!controller.signal.aborted) setRecordingError(true)
+    })
+    return ()=>controller.abort()
+  },[attempt,cast.film,silentClip])
   useEffect(()=>()=>{if (previewUrl.current) URL.revokeObjectURL(previewUrl.current)},[])
   function filename(blob:Blob, silent=false) {
     if (blob.type!=='video/mp4') return cast.film+'-story.png'
+    if (blob===recordingClip) return cast.film+'-story-with-song.mp4'
     return cast.film+'-story'+(silent?'-silent':selectedCue?'-cc-cue':'')+'.mp4'
   }
   function save(blob:Blob, silent=false) {
@@ -113,7 +137,7 @@ export function StoryRelease({cast,a,b,campaign,search}:Props) {
     setNotice('Download started with your selected audio embedded.')
   }
   async function share() {
-    const blob=clip ?? poster
+    const blob=recordingClip ?? clip ?? poster
     if (!blob || sharing) return
     const file=new File([blob],filename(blob),{type:blob.type})
     const download=()=>{save(blob);setNotice('Download started. Open Instagram Stories and choose the file from your gallery.')}
@@ -123,7 +147,8 @@ export function StoryRelease({cast,a,b,campaign,search}:Props) {
       trackEvent(campaign,'share_attempt',search.utm_source)
       await navigator.share({files:[file]})
       trackEvent(campaign,'share_completed',search.utm_source)
-      setNotice(clip&&scoreTitle ? `The shared clip includes ${scoreTitle}.` : clip?'Story clip shared.':'Story poster shared.')
+      const sharedSong=recordingClip ? film.song : clip && scoreTitle
+      setNotice(sharedSong ? `The shared clip includes ${sharedSong}.` : clip?'Story clip shared.':'Story poster shared.')
     } catch(e) {
       if (!(e instanceof Error && e.name==='AbortError')) download()
     } finally {setSharing(false)}
@@ -153,37 +178,45 @@ export function StoryRelease({cast,a,b,campaign,search}:Props) {
     if (previewUrl.current) URL.revokeObjectURL(previewUrl.current)
     previewUrl.current=undefined
   }
-  const busy=!clip&&!error
+  const preparingRecording=recordingClip===undefined && !recordingError && Boolean(silentClip)
+  const busy=(!clip&&!recordingClip&&!error) || preparingRecording
+  const showSoundtrackActions=recordingClip || (recordingClip===undefined && !recordingError && !error)
   return <div className="studio-release">
-    <StoryFileAudio filmTitle={film.title} video={silentClip} presetKey={film.storyAudioStart === undefined ? undefined : cast.film}
-      suggestedStart={film.storyAudioStart} onPreview={playPreview} onDownload={saveWithFileAudio}/>
     {film.song?<><section className="film-song-card" aria-label="Original film song">
-      <header><Music2 size={19}/><div>
-        <small>FILM SONG FOR INSTAGRAM</small>
+      <header><span className="song-art"><AudioLines size={21}/></span><div>
+        <small>{showSoundtrackActions?'STORY SOUNDTRACK':'FILM SONG FOR INSTAGRAM'}</small>
         <strong>{film.song}</strong>
         <span>{film.singers}</span>
       </div></header>
       <div className="film-song-actions">
+        {showSoundtrackActions?<><button type="button" className="story-listen" disabled={!recordingClip}
+          onClick={()=>recordingClip&&playPreview(recordingClip)}><Play size={15}/> Preview with song</button>
+        <button type="button" className="studio-primary" disabled={!recordingClip}
+          onClick={()=>{if(recordingClip){save(recordingClip);setNotice('Download started with the film song embedded.')}}}>
+          <Download size={16}/> Download with song
+        </button></>:<>
         <button type="button" className="studio-primary" disabled={!silentClip} onClick={saveForInstagram}>
           <Download size={16}/> Save for Music sticker
         </button>
-        <a className="film-audio-link" href={film.instagramAudio ?? 'https://www.instagram.com/'} target="_blank" rel="noopener noreferrer"
-          aria-label={film.instagramAudio?'Open '+film.song+' on Instagram':'Open Instagram'}>
+        <a className="film-audio-link" href={film.instagramAudio ?? 'https://www.instagram.com/'} target="_blank" rel="noopener noreferrer">
           {film.instagramAudio?'Open audio':'Instagram'} <ArrowUpRight size={15}/>
-        </a>
+        </a></>}
       </div>
       <div className="film-song-tools">
         <button type="button" onClick={copySong} aria-label="Copy song name">{copied?<Check size={13}/>:<Copy size={13}/>} {copied?'Copied':'Copy song name'}</button>
+        {showSoundtrackActions&&film.instagramAudio&&<a href={film.instagramAudio} target="_blank" rel="noopener noreferrer">Instagram audio <ArrowUpRight size={13}/></a>}
         {!film.instagramAudio&&film.songReference&&<a href={film.songReference} target="_blank" rel="noopener noreferrer">Listen to original <ArrowUpRight size={13}/></a>}
       </div>
     </section>
-    <p className="studio-hint">This download is silent. Add the film song with Instagram’s Music sticker.</p></>:
+    {!showSoundtrackActions&&<p className="studio-hint">Use Instagram’s Music sticker to add the song to the silent download.</p>}</>:
       <div className="story-main-actions">
         <button type="button" className="story-listen" disabled={!silentClip} onClick={()=>silentClip&&playPreview(silentClip)}><Play size={15}/> Preview clip</button>
         <button type="button" className="studio-primary" disabled={!silentClip} onClick={()=>silentClip&&save(silentClip,true)}><Download size={16}/> Download silent short</button>
       </div>}
-    {busy&&<p className="studio-hint" role="status">Preparing video · {progress}%</p>}
-    <details className="release-options"><summary>Preview &amp; other downloads</summary>
+    {busy&&<p className="render-status" role="status"><i aria-hidden="true"/>{preparingRecording?'Adding the film song…':`Rendering your Story · ${progress}%`}</p>}
+    <details className="release-options"><summary>More Story options <ChevronDown size={15}/></summary>
+      <StoryFileAudio filmTitle={film.title} video={silentClip} presetKey={film.storyAudioStart === undefined ? undefined : cast.film}
+        suggestedStart={film.storyAudioStart} onPreview={playPreview} onDownload={saveWithFileAudio}/>
       {scoreTitle&&<div className="studio-song">
         <Music2 size={18}/>
         <div><small>ALTERNATE VIDEO SOUNDTRACK</small><strong>{scoreTitle}</strong>
@@ -195,9 +228,10 @@ export function StoryRelease({cast,a,b,campaign,search}:Props) {
         </button>}
       </div>}
       <div className="release-links">
-      {clip&&film.song&&<button type="button" onClick={()=>playPreview(clip)}><Play size={14}/> {scoreTitle?'Play with sound':'Preview clip'}</button>}
+      {clip&&film.song&&(!recordingClip||scoreTitle)&&<button type="button" onClick={()=>playPreview(clip)}><Play size={14}/> {scoreTitle?'Preview instrumental':'Preview clip'}</button>}
       {clip&&scoreTitle&&<button type="button" onClick={()=>save(clip)}><Download size={14}/> Save with instrumental</button>}
-      <button type="button" disabled={sharing||busy||!poster} onClick={share}><Camera size={14}/> {clip&&scoreTitle?'Share with instrumental':clip?'Share Story clip':'Share Story poster'}</button>
+      {recordingClip&&<button type="button" onClick={saveForInstagram}><Download size={14}/> Save for Music sticker</button>}
+      <button type="button" disabled={sharing||busy||!poster} onClick={share}><Camera size={14}/> {recordingClip?'Share with song':clip&&scoreTitle?'Share with instrumental':clip?'Share Story clip':'Share Story poster'}</button>
       {poster&&<button type="button" onClick={()=>save(poster)}><Download size={14}/> Save poster</button>}
       <button type="button" onClick={async()=>{try{await copyText(resultLink(a,b,campaign,search));setNotice('Rasi link copied. Your cast stays in this tab.')}catch{setNotice('Copy unavailable on this browser.')}}}><Share2 size={14}/> Copy rasi link</button></div>
     </details>
@@ -206,6 +240,7 @@ export function StoryRelease({cast,a,b,campaign,search}:Props) {
       <video {...previewAudio} controls playsInline preload="metadata" aria-label="Movie Story preview"/>
     </dialog>
     {error&&<p role="alert" className="studio-hint">{error} <button type="button" onClick={()=>setAttempt(n=>n+1)}>Retry</button></p>}
+    {recordingError&&<p role="alert" className="studio-hint">The film song could not be added. <button type="button" onClick={()=>setAttempt(n=>n+1)}>Retry</button></p>}
     {notice&&<p role="status" className="studio-hint">{notice}</p>}
   </div>
 }

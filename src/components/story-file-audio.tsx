@@ -48,7 +48,7 @@ export function StoryFileAudio({filmTitle,video,presetKey,suggestedStart=0,onPre
         const {addStoryScore} = await import('@/lib/story-audio')
         let audio: StoryAudio
         if ('file' in cue) {
-          const {prepareStoryAudio} = await import('@/lib/local-story-audio')
+          const {prepareStoryAudio} = await import('@/lib/story-audio')
           abort.signal.throwIfAborted()
           audio = await prepareStoryAudio(cue.file, cue.start, suggestedStart, abort.signal)
         } else {
